@@ -10,6 +10,9 @@ class AppConstants {
   static const String prefsPrinterType = 'printerType'; // bluetooth | endpoint
   static const String prefsPrintServiceUrl = 'printServiceUrl';
   static const String prefsServicePrinterBrand = 'servicePrinterBrand';
+  static const String prefsToken = 'token'; // JWT del login
+  static const String prefsWarehouses = 'warehousesCache'; // JSON de /Warehouse/list
+  static const String prefsPriceListType = 'priceListType'; // menudeo | mayoreo | medio_mayoreo
 
   // Configuración UI
   static const int notFoundDisplayDuration = 5; // seconds
@@ -20,6 +23,8 @@ class AppConstants {
       'http://192.168.0.32:8886/api'; // Servidor API por defecto
   static const String loginEndpoint = '/Account/Login';
   static const String productEndpoint = '/products';
+  static const String warehouseListEndpoint = '/Warehouse/list';
+  static const int warehouseListTimeout = 10; // seconds
 
   // Servicio de impresión Zebra (Scanner Agent, una PC por tienda)
   static const int defaultPrintServicePort = 8100;
@@ -39,9 +44,6 @@ class AppConstants {
   static const int readerIdleMs = 150; // silencio que marca fin de lectura
   static const int readerMaxMsPerChar = 50; // más lento = tecleo manual
   static const int readerMinLength = 4;
-
-  // Lista de sucursales disponibles
-  static const List<String> availableSucursales = ['S11', 'S16', 'S06'];
 
   // Configuraciones de la app
   static const String appName = 'Barcode Scanner';
