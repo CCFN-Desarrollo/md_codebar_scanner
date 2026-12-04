@@ -5,6 +5,7 @@ import 'dart:convert';
 import '../utils/colors.dart';
 import '../utils/constants.dart';
 import '../services/auth_service.dart';
+import '../services/warehouse_service.dart';
 import '../models/login_model.dart';
 import 'main_screen.dart';
 
@@ -59,9 +60,11 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passwordController.text,
       );
 
-      setState(() {
-        _isLoading = false;
-      });
+      if (!result['success'] && mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
 
       if (result['success']) {
         // Login exitoso
@@ -74,7 +77,17 @@ class _LoginScreenState extends State<LoginScreen> {
         await prefs.setString('email', loginResponse.appLogin.email);
         await prefs.setString('name', loginResponse.appLogin.name);
         await prefs.setString('userId', loginResponse.appLogin.id);
-        await prefs.setString('token', loginResponse.token);
+        await prefs.setString(AppConstants.prefsToken, loginResponse.token);
+
+        // Sucursales y tipo de almacen (U_TIPOALM). Si falla, se usa la
+        // ultima lista guardada y el login continua.
+        await WarehouseService.fetch();
+
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
         await prefs.setString('warehouseCode', loginResponse.warehouseCode);
 
         // Guardar el objeto completo de usuario como JSON

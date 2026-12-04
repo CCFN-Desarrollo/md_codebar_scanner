@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/colors.dart';
+import '../models/price_list_type.dart';
+import '../models/warehouse_model.dart';
+import '../services/warehouse_service.dart';
 import '../utils/constants.dart';
+import '../utils/storage_helper.dart';
+import '../widgets/price_list_selector.dart';
 import '../widgets/printer_settings_card.dart';
 
 class ConfigScreen extends StatefulWidget {
@@ -14,13 +19,25 @@ class ConfigScreen extends StatefulWidget {
 }
 
 class _ConfigScreenState extends State<ConfigScreen> {
-  final TextEditingController _sucursalController =
-      TextEditingController(); // Cambiado de dropdown a TextField
+  // Codigo de la sucursal seleccionada (fija, de la lista o capturada a mano)
+  final TextEditingController _sucursalController = TextEditingController();
   bool _isSucursalFromLogin = false; // Indica si la sucursal viene del login
   // El servidor API ya no se configura aquí, se usa el de constants
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
   bool _isSaving = false;
+
+  // Sucursales de GET /Warehouse/list (o la ultima lista guardada)
+  List<Warehouse> _warehouses = [];
+  bool _isLoadingWarehouses = false;
+  String _warehousesError = '';
+  PriceListType? _priceListSelection;
+
+  Warehouse? get _currentWarehouse =>
+      Warehouse.find(_warehouses, _sucursalController.text);
+
+  PriceListType get _priceList =>
+      PriceListType.resolve(_currentWarehouse, _priceListSelection);
 
   final _printerSettingsKey = GlobalKey<PrinterSettingsCardState>();
 
@@ -43,8 +60,13 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
+      final warehouses = await StorageHelper.getWarehouses();
+      final savedPriceList = await StorageHelper.getSavedPriceListType();
       if (mounted) {
         setState(() {
+          _warehouses = warehouses;
+          _priceListSelection = savedPriceList;
+
           // Cargar sucursal guardada
           String? savedSucursal = prefs.getString(AppConstants.prefsSucursal);
 
@@ -66,6 +88,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
 
           _isLoading = false;
         });
+        _refreshWarehouses();
       }
     } catch (e) {
       if (mounted) {
@@ -75,6 +98,20 @@ class _ConfigScreenState extends State<ConfigScreen> {
         _showSnackBar('Error al cargar la configuración', AppColors.error);
       }
     }
+  }
+
+  /// Actualiza las sucursales desde el API; si falla se queda con la guardada.
+  Future<void> _refreshWarehouses() async {
+    setState(() {
+      _isLoadingWarehouses = true;
+    });
+    final result = await WarehouseService.fetch();
+    if (!mounted) return;
+    setState(() {
+      _warehouses = result.warehouses;
+      _warehousesError = result.error;
+      _isLoadingWarehouses = false;
+    });
   }
 
   Future<void> _saveConfig() async {
@@ -105,6 +142,9 @@ class _ConfigScreenState extends State<ConfigScreen> {
         AppConstants.prefsServidor,
         AppConstants.defaultServerApi,
       );
+
+      // Lista de precios: menudeo si la sucursal es ME; si no, la elegida
+      await StorageHelper.savePriceListType(_priceList);
 
       // Guardar configuración de impresora
       await _printerSettingsKey.currentState?.save(prefs);
@@ -140,6 +180,100 @@ class _ConfigScreenState extends State<ConfigScreen> {
         backgroundColor: color,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    );
+  }
+
+  InputDecoration _sucursalDecoration({String? hint}) {
+    return InputDecoration(
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      filled: true,
+      fillColor: _isSucursalFromLogin ? Colors.grey[100] : Colors.white,
+      labelText: 'Sucursal',
+      hintText: hint,
+      prefixIcon: Icon(
+        _isSucursalFromLogin ? Icons.lock : Icons.store,
+        color: _isSucursalFromLogin ? Colors.grey[600] : AppColors.primary,
+      ),
+      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    );
+  }
+
+  /// Sucursal fija del login (con candado), lista del API o, si no hay
+  /// lista, captura manual como respaldo.
+  Widget _buildSucursalField() {
+    if (_isSucursalFromLogin) {
+      final code = _sucursalController.text;
+      return InputDecorator(
+        decoration: _sucursalDecoration(),
+        child: Text(
+          _currentWarehouse?.label ?? code,
+          style: TextStyle(
+            fontSize: 16,
+            color: Colors.grey[700],
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
+    if (_warehouses.isNotEmpty) {
+      final current = _currentWarehouse?.whsCode;
+      return DropdownButtonFormField<String>(
+        key: ValueKey('sucursales-${_warehouses.length}-$current'),
+        initialValue: current,
+        isExpanded: true,
+        decoration: _sucursalDecoration(hint: 'Selecciona la sucursal'),
+        validator: (v) =>
+            (v == null || v.isEmpty) ? 'La sucursal es requerida' : null,
+        items: [
+          for (final w in _warehouses)
+            DropdownMenuItem(
+              value: w.whsCode,
+              child: Text(w.label, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: _isSaving
+            ? null
+            : (code) => setState(() {
+                _sucursalController.text = code ?? '';
+              }),
+      );
+    }
+
+    return TextFormField(
+      controller: _sucursalController,
+      enabled: !_isSaving,
+      validator: _validateSucursal,
+      decoration: _sucursalDecoration(hint: 'Ej: S11, S16, S06'),
+      style: TextStyle(fontSize: 16, color: AppColors.textPrimary),
+      textCapitalization: TextCapitalization.characters,
+      onChanged: (_) => setState(() {}),
+    );
+  }
+
+  /// Estado de la consulta de sucursales (cargando / error con lista guardada).
+  Widget _buildWarehousesStatus() {
+    if (_isLoadingWarehouses) {
+      return Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text(
+          'Actualizando sucursales...',
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+      );
+    }
+    if (_warehousesError.isEmpty) return SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: 8),
+      child: Text(
+        _warehouses.isEmpty
+            ? '$_warehousesError. Captura la sucursal manualmente.'
+            : '$_warehousesError. Se muestra la ultima lista guardada.',
+        style: TextStyle(fontSize: 12, color: AppColors.warning),
       ),
     );
   }
@@ -278,46 +412,22 @@ class _ConfigScreenState extends State<ConfigScreen> {
                               ),
                             ],
                           ),
-                          child: TextFormField(
-                            controller: _sucursalController,
-                            enabled: !_isSaving && !_isSucursalFromLogin,
-                            validator: _validateSucursal,
-                            decoration: InputDecoration(
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                              filled: true,
-                              fillColor: _isSucursalFromLogin
-                                  ? Colors.grey[100]
-                                  : Colors.white,
-                              labelText: 'Sucursal',
-                              hintText: _isSucursalFromLogin
-                                  ? 'Sucursal del login'
-                                  : 'Ej: S11, S16, S06',
-                              prefixIcon: Icon(
-                                _isSucursalFromLogin ? Icons.lock : Icons.store,
-                                color: _isSucursalFromLogin
-                                    ? Colors.grey[600]
-                                    : AppColors.primary,
-                              ),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 16,
-                              ),
-                            ),
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: _isSucursalFromLogin
-                                  ? Colors.grey[700]
-                                  : AppColors.textPrimary,
-                              fontWeight: _isSucursalFromLogin
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                            ),
-                            textCapitalization: TextCapitalization.characters,
-                          ),
+                          child: _buildSucursalField(),
                         ),
+
+                        _buildWarehousesStatus(),
+
+                        if (_currentWarehouse?.permiteListaPrecios ??
+                            false) ...[
+                          SizedBox(height: 16),
+                          PriceListSelector(
+                            value: _priceList,
+                            enabled: !_isSaving,
+                            onChanged: (t) => setState(() {
+                              _priceListSelection = t;
+                            }),
+                          ),
+                        ],
 
                         SizedBox(height: 32),
 
