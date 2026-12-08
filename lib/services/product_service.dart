@@ -21,10 +21,41 @@ class ProductService {
     final sucursal = await StorageHelper.getSucursal();
     final saleType = await StorageHelper.getPriceListType();
 
-    return await ProductRepository.getProduct(
+    final result = await ProductRepository.getProduct(
       buildPriceUrl(servidor, sucursal, sku, saleType),
     );
+    return forSaleType(result, saleType);
   }
+
+  /// En Mayoreo / Medio Mayoreo no aplican promociones y la etiqueta inicia
+  /// con la unidad de empaque (CAJA, SACO...); en menudeo no cambia nada.
+  static ApiResponse<Product> forSaleType(
+    ApiResponse<Product> result,
+    PriceListType saleType,
+  ) {
+    final product = result.data;
+    if (!result.isSuccess ||
+        product == null ||
+        saleType == PriceListType.menudeo) {
+      return result;
+    }
+    return ApiResponse.success(
+      product.forWholesale(),
+      statusCode: result.statusCode,
+      message: result.message,
+    );
+  }
+
+  /// Sucursal y tipo de venta con los que se consultan los precios, ej.
+  /// `S24|medio_mayoreo`. Si cambia, los precios guardados ya no aplican.
+  static Future<String> priceContext() async {
+    final sucursal = await StorageHelper.getSucursal();
+    final saleType = await StorageHelper.getPriceListType();
+    return contextKey(sucursal, saleType);
+  }
+
+  static String contextKey(String sucursal, PriceListType saleType) =>
+      '${sucursal.trim().toUpperCase()}|${saleType.value}';
 
   /// GET v2/Products/{codigo}/price: el API decide la lista segun el tipo de
   /// almacen (ME -> 3/8) y el tipo de venta (MA/CE -> mayoreo | medio_mayoreo).

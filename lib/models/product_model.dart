@@ -12,6 +12,10 @@ class Product {
   final List<UnitOfMeasure> availableUOMs;
   final Promotion? promotion;
 
+  /// Unidad elegida para la etiqueta (solo Mayoreo / Medio Mayoreo). Si es
+  /// null se imprime la unidad del codigo escaneado, sin texto de unidad.
+  final UnitOfMeasure? selectedUnit;
+
   Product({
     required this.itemCode,
     required this.itemName,
@@ -24,6 +28,7 @@ class Product {
     required this.taxRate,
     required this.availableUOMs,
     this.promotion,
+    this.selectedUnit,
   });
 
   // Constructor para crear un Product vacío
@@ -56,6 +61,9 @@ class Product {
       taxRate: _parseDouble(json['TaxRate']),
       availableUOMs: _parseUOMs(json['AvailableUOMs']),
       promotion: _parsePromotion(json['Promotion']),
+      selectedUnit: json['SelectedUnit'] is Map<String, dynamic>
+          ? UnitOfMeasure.fromJson(json['SelectedUnit'])
+          : null,
     );
   }
 
@@ -123,6 +131,7 @@ class Product {
       'TaxRate': taxRate,
       'AvailableUOMs': availableUOMs.map((uom) => uom.toJson()).toList(),
       'Promotion': promotion?.toJson(),
+      if (selectedUnit != null) 'SelectedUnit': selectedUnit!.toJson(),
     };
   }
 
@@ -138,6 +147,7 @@ class Product {
     double? taxRate,
     List<UnitOfMeasure>? availableUOMs,
     Promotion? promotion,
+    UnitOfMeasure? selectedUnit,
   }) {
     return Product(
       itemCode: itemCode ?? this.itemCode,
@@ -151,6 +161,76 @@ class Product {
       taxRate: taxRate ?? this.taxRate,
       availableUOMs: availableUOMs ?? this.availableUOMs,
       promotion: promotion ?? this.promotion,
+      selectedUnit: selectedUnit ?? this.selectedUnit,
+    );
+  }
+
+  /// Unidades con precio, en el orden de SAP.
+  List<UnitOfMeasure> get pricedUnits =>
+      availableUOMs.where((u) => u.baseCode.isNotEmpty).toList();
+
+  /// Se puede elegir unidad solo en Mayoreo / Medio Mayoreo y si hay mas de
+  /// una unidad.
+  bool get canChooseUnit => selectedUnit != null && pricedUnits.length > 1;
+
+  /// Unidad inicial en Mayoreo / Medio Mayoreo: la de empaque (CAJA, SACO,
+  /// PAQUETE, BULTO, BOLSA); si el codigo escaneado ya es de empaque se usa
+  /// esa. Sin unidad de empaque, la del codigo escaneado.
+  UnitOfMeasure? get defaultWholesaleUnit {
+    final units = pricedUnits;
+    if (units.isEmpty) return null;
+    final scanned = units.where((u) => u.isDefault).firstOrNull;
+    if (scanned != null && scanned.isPackage) return scanned;
+    return units.where((u) => u.isPackage).firstOrNull ??
+        scanned ??
+        units.first;
+  }
+
+  /// Producto para Mayoreo / Medio Mayoreo: sin promocion (no aplican) y con
+  /// la unidad de empaque por defecto.
+  Product forWholesale() {
+    final unit = defaultWholesaleUnit;
+    final base = _copy(promotion: null);
+    return unit == null ? base : base.withUnit(unit);
+  }
+
+  /// Copia con el precio de la unidad elegida.
+  Product withUnit(UnitOfMeasure unit) => _copy(
+    price: unit.price,
+    priceWithTax: unit.priceWithTax,
+    promotion: promotion,
+    selectedUnit: unit,
+  );
+
+  /// Texto del precio en la etiqueta / pantalla.
+  String get priceLabel => '\$ ${priceWithTax.toStringAsFixed(2)}';
+
+  /// Codigo de la unidad a imprimir en la etiqueta (null = no se imprime).
+  String? get unitLabel {
+    final code = selectedUnit?.baseCode.trim();
+    return (code == null || code.isEmpty) ? null : code;
+  }
+
+  // copyWith no permite poner promocion / unidad en null.
+  Product _copy({
+    double? price,
+    double? priceWithTax,
+    required Promotion? promotion,
+    UnitOfMeasure? selectedUnit,
+  }) {
+    return Product(
+      itemCode: itemCode,
+      itemName: itemName,
+      codeBar: codeBar,
+      foreignName: foreignName,
+      price: price ?? this.price,
+      priceWithTax: priceWithTax ?? this.priceWithTax,
+      currency: currency,
+      priceList: priceList,
+      taxRate: taxRate,
+      availableUOMs: availableUOMs,
+      promotion: promotion,
+      selectedUnit: selectedUnit ?? this.selectedUnit,
     );
   }
 
@@ -178,16 +258,28 @@ class Product {
 
 // Modelo para las unidades de medida
 class UnitOfMeasure {
+  /// Prefijos de unidades de empaque: CAJA24, CAJA1000, SACO25, BOLSA...
+  static final packagePattern = RegExp(
+    r'^(CAJA|SACO|PAQUETE|BULTO|BOLSA)',
+    caseSensitive: false,
+  );
+
   final String baseCode;
   final String? uomName;
-  final int baseQty;
+  final int uomEntry;
+  final double baseQty;
   final bool isDefault;
+  final double price;
+  final double priceWithTax;
 
   UnitOfMeasure({
     required this.baseCode,
     this.uomName,
+    this.uomEntry = 0,
     required this.baseQty,
     required this.isDefault,
+    this.price = 0,
+    this.priceWithTax = 0,
   });
 
   factory UnitOfMeasure.empty() {
@@ -198,8 +290,11 @@ class UnitOfMeasure {
     return UnitOfMeasure(
       baseCode: json['BaseCode']?.toString() ?? '',
       uomName: json['UomName']?.toString(),
-      baseQty: Product._parseInt(json['BaseQty']),
+      uomEntry: Product._parseInt(json['UomEntry']),
+      baseQty: Product._parseDouble(json['BaseQty']),
       isDefault: _parseBool(json['IsDefault']),
+      price: Product._parseDouble(json['Price']),
+      priceWithTax: Product._parseDouble(json['PriceWithTax']),
     );
   }
   static bool _parseBool(dynamic value) {
@@ -213,26 +308,45 @@ class UnitOfMeasure {
     return false;
   }
 
+  /// Unidad de empaque (CAJA, SACO, PAQUETE, BULTO, BOLSA + contenido).
+  bool get isPackage => packagePattern.hasMatch(baseCode.trim());
+
+  /// Misma unidad (por UomEntry, o por codigo si no viene UomEntry).
+  bool sameAs(UnitOfMeasure? other) =>
+      other != null &&
+      (uomEntry != 0 && other.uomEntry != 0
+          ? uomEntry == other.uomEntry
+          : baseCode == other.baseCode);
+
   Map<String, dynamic> toJson() {
     return {
       'BaseCode': baseCode,
       'UomName': uomName,
+      'UomEntry': uomEntry,
       'BaseQty': baseQty,
       'IsDefault': isDefault,
+      'Price': price,
+      'PriceWithTax': priceWithTax,
     };
   }
 
   UnitOfMeasure copyWith({
     String? baseCode,
     String? uomName,
-    int? baseQty,
+    int? uomEntry,
+    double? baseQty,
     bool? isDefault,
+    double? price,
+    double? priceWithTax,
   }) {
     return UnitOfMeasure(
       baseCode: baseCode ?? this.baseCode,
       uomName: uomName ?? this.uomName,
+      uomEntry: uomEntry ?? this.uomEntry,
       baseQty: baseQty ?? this.baseQty,
       isDefault: isDefault ?? this.isDefault,
+      price: price ?? this.price,
+      priceWithTax: priceWithTax ?? this.priceWithTax,
     );
   }
 
