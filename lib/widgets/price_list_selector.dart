@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/price_list_type.dart';
 import '../utils/colors.dart';
 
-/// Radio "Lista de Precios: Mayoreo | Medio Mayoreo".
+/// "Tipo de Almacén: Mayoreo | Medio Mayoreo", con el mismo control que el
+/// tipo de impresora (Bluetooth | Servicio) en Configuracion.
 /// Solo se muestra en sucursales que no son de menudeo (lo decide quien lo usa).
 class PriceListSelector extends StatelessWidget {
   final PriceListType value;
@@ -17,10 +18,15 @@ class PriceListSelector extends StatelessWidget {
     this.enabled = true,
   });
 
+  static const _icons = {
+    PriceListType.mayoreo: Icons.inventory_2_outlined,
+    PriceListType.medioMayoreo: Icons.shopping_basket_outlined,
+  };
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -39,10 +45,10 @@ class PriceListSelector extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.sell_outlined, color: AppColors.primary, size: 20),
+              Icon(Icons.warehouse_outlined, color: AppColors.primary, size: 20),
               const SizedBox(width: 8),
               Text(
-                'Lista de Precios',
+                'Tipo de Almacén',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
@@ -51,34 +57,22 @@ class PriceListSelector extends StatelessWidget {
               ),
             ],
           ),
-          // Material propio: los RadioListTile pintan el efecto de toque en el
-          // Material mas cercano y el fondo blanco del Container lo taparia.
-          Material(
-            type: MaterialType.transparency,
-            child: RadioGroup<PriceListType>(
-              groupValue: value,
-              onChanged: (t) {
-                if (enabled && t != null) onChanged(t);
-              },
-              child: Row(
-                children: [
-                  for (final t in PriceListType.seleccionables)
-                    Expanded(
-                      child: RadioListTile<PriceListType>(
-                        key: ValueKey('price-list-${t.value}'),
-                        value: t,
-                        enabled: enabled,
-                        title: Text(
-                          t.label,
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                ],
-              ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<PriceListType>(
+              segments: [
+                for (final t in PriceListType.seleccionables)
+                  ButtonSegment(
+                    value: t,
+                    label: Text(t.label),
+                    icon: Icon(_icons[t]),
+                  ),
+              ],
+              selected: {value},
+              onSelectionChanged: enabled
+                  ? (selection) => onChanged(selection.first)
+                  : null,
             ),
           ),
         ],

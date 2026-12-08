@@ -121,6 +121,12 @@ class ApiResponse<T> {
     ApiResponseType.timeout,
   ].contains(type);
   bool get isLoading => type == ApiResponseType.loading;
+
+  /// Codigo de error del API (campo `Code`), ej. PRICE_LIST_NOT_CONFIGURED.
+  String? get errorCode {
+    final code = rawResponse?['Code'] ?? rawResponse?['code'];
+    return code is String && code.isNotEmpty ? code : null;
+  }
   bool get hasData => data != null;
 
   @override
@@ -213,35 +219,35 @@ class ApiService {
 
       case 400:
         return ApiResponse.error(
-          message: rawData?['message'] ?? 'Bad request',
+          message: _apiMessage(rawData) ?? 'Bad request',
           statusCode: 400,
           rawResponse: rawData,
         );
 
       case 401:
         return ApiResponse.error(
-          message: rawData?['message'] ?? 'Unauthorized access',
+          message: _apiMessage(rawData) ?? 'Unauthorized access',
           statusCode: 401,
           rawResponse: rawData,
         );
 
       case 403:
         return ApiResponse.error(
-          message: rawData?['message'] ?? 'Forbidden access',
+          message: _apiMessage(rawData) ?? 'Forbidden access',
           statusCode: 403,
           rawResponse: rawData,
         );
 
       case 404:
         return ApiResponse.error(
-          message: rawData?['message'] ?? 'Resource not found',
+          message: _apiMessage(rawData) ?? 'Resource not found',
           statusCode: 404,
           rawResponse: rawData,
         );
 
       case 429:
         return ApiResponse.error(
-          message: rawData?['message'] ?? 'Too many requests',
+          message: _apiMessage(rawData) ?? 'Too many requests',
           statusCode: 429,
           rawResponse: rawData,
         );
@@ -251,18 +257,24 @@ class ApiService {
       case 503:
       case 504:
         return ApiResponse.error(
-          message: rawData?['message'] ?? 'Server error',
+          message: _apiMessage(rawData) ?? 'Server error',
           statusCode: response.statusCode,
           rawResponse: rawData,
         );
 
       default:
         return ApiResponse.error(
-          message: rawData?['message'] ?? 'Unexpected error occurred',
+          message: _apiMessage(rawData) ?? 'Unexpected error occurred',
           statusCode: response.statusCode,
           rawResponse: rawData,
         );
     }
+  }
+
+  /// Mensaje de error del API: `message` o `Message` (el API usa PascalCase).
+  static String? _apiMessage(Map<String, dynamic>? rawData) {
+    final message = rawData?['message'] ?? rawData?['Message'];
+    return message is String && message.isNotEmpty ? message : null;
   }
 
   static ApiResponse<T> _handleException<T>(dynamic exception) {

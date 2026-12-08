@@ -19,10 +19,16 @@ class AppConstants {
   static const int scanAnimationDuration = 2; // seconds
 
   // URLs y endpoints
-  static const String defaultServerApi =
-      'http://192.168.0.32:8886/api'; // Servidor API por defecto
+  // Servidor API por defecto. Para probar contra otro API (ej. local):
+  //   flutter run -d chrome --dart-define=API_URL=http://localhost:7000/api
+  static const String defaultServerApi = String.fromEnvironment(
+    'API_URL',
+    defaultValue: 'http://192.168.0.32:8886/api',
+  );
   static const String loginEndpoint = '/Account/Login';
   static const String productEndpoint = '/products';
+  static const String priceEndpoint = '/v2/products'; // {codigo}/price
+
   static const String warehouseListEndpoint = '/Warehouse/list';
   static const int warehouseListTimeout = 10; // seconds
 

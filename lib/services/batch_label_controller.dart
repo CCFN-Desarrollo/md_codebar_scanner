@@ -164,7 +164,8 @@ class BatchLabelController extends ChangeNotifier {
               result.type == ApiResponseType.timeout ||
                   result.type == ApiResponseType.networkError
               ? AppConstants.errorNetworkConnection
-              : AppConstants.errorProductNotFound;
+              : ProductService.configErrorMessage(result) ??
+                    AppConstants.errorProductNotFound;
       }
     } catch (e) {
       if (!_items.contains(item)) return;

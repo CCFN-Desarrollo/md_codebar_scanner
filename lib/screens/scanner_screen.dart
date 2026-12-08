@@ -166,7 +166,14 @@ class _ScannerScreenState extends State<ScannerScreen>
             ),
           );
         } else {
-          _showProductNotFound();
+          // Sin lista de precios para la sucursal / tipo de almacen: el
+          // mensaje del API dice que falta, no es "producto no encontrado".
+          final configError = ProductService.configErrorMessage(result);
+          if (configError != null) {
+            _showSnackBar(configError, Colors.orange);
+          } else {
+            _showProductNotFound();
+          }
         }
       }
     } catch (e) {

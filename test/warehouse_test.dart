@@ -56,6 +56,23 @@ void main() {
       expect(Warehouse.listFromJson(null), isEmpty);
     });
 
+    test('ordena por codigo con el numero como numero', () {
+      final sorted = Warehouse.listFromJson([
+        {'WhsCode': 'S77', 'WhsName': 'a'},
+        {'WhsCode': 'S9', 'WhsName': 'b'},
+        {'WhsCode': 'S05', 'WhsName': 'c'},
+        {'WhsCode': 'CEDIS', 'WhsName': 'd'},
+        {'WhsCode': 'S10', 'WhsName': 'e'},
+      ]);
+      expect(sorted.map((w) => w.whsCode), [
+        'CEDIS',
+        'S05',
+        'S9',
+        'S10',
+        'S77',
+      ]);
+    });
+
     test('find no distingue mayusculas ni espacios', () {
       expect(Warehouse.find(list, ' s16 ')?.whsCode, 'S16');
       expect(Warehouse.find(list, 'S99'), isNull);
@@ -175,7 +192,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Lista de Precios'), findsOneWidget);
+    expect(find.text('Tipo de Almacén'), findsOneWidget);
     expect(find.text('Mayoreo'), findsOneWidget);
     expect(find.text('Medio Mayoreo'), findsOneWidget);
 

@@ -49,7 +49,23 @@ class Warehouse {
         .whereType<Map>()
         .map((e) => Warehouse.fromJson(Map<String, dynamic>.from(e)))
         .where((w) => w.whsCode.isNotEmpty)
-        .toList();
+        .toList()
+      ..sort(compareByCode);
+  }
+
+  static final _codeParts = RegExp(r'^(\D*)(\d*)(.*)$');
+
+  /// Orden por codigo con el numero como numero: S2 < S10, S09 < S10.
+  static int compareByCode(Warehouse a, Warehouse b) {
+    final ma = _codeParts.firstMatch(a.whsCode)!;
+    final mb = _codeParts.firstMatch(b.whsCode)!;
+    var c = ma.group(1)!.compareTo(mb.group(1)!);
+    if (c != 0) return c;
+    final na = int.tryParse(ma.group(2)!) ?? -1;
+    final nb = int.tryParse(mb.group(2)!) ?? -1;
+    c = na.compareTo(nb);
+    if (c != 0) return c;
+    return a.whsCode.compareTo(b.whsCode);
   }
 
   static Warehouse? find(List<Warehouse> list, String code) {

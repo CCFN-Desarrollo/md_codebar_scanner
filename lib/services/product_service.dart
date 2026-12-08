@@ -2,17 +2,54 @@ import 'package:md_codebar_scanner/repositories/product_repository.dart';
 import 'package:md_codebar_scanner/services/api_service.dart';
 import 'package:md_codebar_scanner/utils/storage_helper.dart';
 
+import '../models/price_list_type.dart';
 import '../models/product_model.dart';
+import '../utils/constants.dart';
 
 class ProductService {
+  /// Codigos de error del API de precio que se deben mostrar tal cual
+  /// (no son "producto no encontrado").
+  static const configErrorCodes = {
+    'PRICE_LIST_NOT_CONFIGURED',
+    'WAREHOUSE_NOT_FOUND',
+    'INVALID_SALE_TYPE',
+  };
+
   static Future<ApiResponse<Product>> getCode(String sku) async {
     await Future.delayed(Duration(milliseconds: 500));
-    String servidor = await StorageHelper.getServidor();
-    String sucursal = await StorageHelper.getSucursal();
+    final servidor = await StorageHelper.getServidor();
+    final sucursal = await StorageHelper.getSucursal();
+    final saleType = await StorageHelper.getPriceListType();
 
-    final verifyPriceUrl =
-        "$servidor/v2/products/$sku/priceByWarehouse?&warehouseId=$sucursal&searchBy=codebar";
+    return await ProductRepository.getProduct(
+      buildPriceUrl(servidor, sucursal, sku, saleType),
+    );
+  }
 
-    return await ProductRepository.getProduct(verifyPriceUrl);
+  /// GET v2/Products/{codigo}/price: el API decide la lista segun el tipo de
+  /// almacen (ME -> 3/8) y el tipo de venta (MA/CE -> mayoreo | medio_mayoreo).
+  static String buildPriceUrl(
+    String servidor,
+    String sucursal,
+    String code,
+    PriceListType saleType,
+  ) {
+    final query = <String, String>{
+      'warehouseId': sucursal.trim(),
+      'searchBy': 'codebar',
+      // En menudeo el API ignora el tipo de venta: no se manda.
+      if (saleType != PriceListType.menudeo) 'saleType': saleType.value,
+    };
+    final path =
+        '${AppConstants.priceEndpoint}/${Uri.encodeComponent(code.trim())}/price';
+    return '$servidor$path?${Uri(queryParameters: query).query}';
+  }
+
+  /// Mensaje del API cuando el error es de configuracion de la sucursal
+  /// (ej. sin lista de precios para Medio Mayoreo); null si es otro error.
+  static String? configErrorMessage(ApiResponse response) {
+    if (!configErrorCodes.contains(response.errorCode)) return null;
+    final message = response.message;
+    return (message == null || message.isEmpty) ? null : message;
   }
 }
