@@ -32,6 +32,10 @@ class ZebraPrintService {
   static const int priceShortMaxChars = 8; // "$ 999.99"
   static const int priceBoldOffset = 2;
 
+  // Unidad (CAJA24...) debajo del precio, en Mayoreo / Medio Mayoreo
+  static const int unitY = 132;
+  static const int unitAreaWidth = 180;
+
   /// Normaliza lo que captura el usuario a `http://host:puerto`.
   /// Acepta "192.168.0.10", "192.168.0.10:8100" o la URL completa de /print/zebra.
   static String normalizeBaseUrl(String input) {
@@ -71,10 +75,9 @@ class ZebraPrintService {
     ServicePrinterBrand brand = ServicePrinterBrand.zebra,
   }) {
     final date = DateFormat('dd/MM/yyyy').format(now ?? DateTime.now());
-    final price = '\$ ${product.priceWithTax.toStringAsFixed(2)}';
-
     return _buildLabel(
-      price: price,
+      price: product.priceLabel,
+      unit: product.unitLabel,
       description: product.labelTitle,
       barcode: product.codeBar,
       footer: 'F$front  f $date',
@@ -124,6 +127,7 @@ class ZebraPrintService {
     required String footer,
     required int copies,
     required ServicePrinterBrand brand,
+    String? unit,
   }) {
     final buffer = StringBuffer();
     buffer.writeln('^XA');
@@ -146,6 +150,13 @@ class ZebraPrintService {
       buffer.writeln(
         '^FO${priceX + dx},$priceY'
         '^A0N,$priceFontHeight,$priceWidth^FH^FD${_escape(price)}^FS',
+      );
+    }
+
+    // Unidad de la etiqueta, centrada bajo el precio
+    if (unit != null && unit.isNotEmpty) {
+      buffer.writeln(
+        '^FO$priceX,$unitY^FB$unitAreaWidth,1,0,C^A0N,36,30^FH^FD${_escape(unit)}^FS',
       );
     }
 

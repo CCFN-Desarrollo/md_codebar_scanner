@@ -15,6 +15,9 @@ class BatchLabelItem {
   int front;
   int copies;
 
+  /// Sucursal y tipo de venta del precio (ver ProductService.priceContext).
+  String? priceContext;
+
   BatchLabelItem({
     required this.code,
     this.product,
@@ -22,6 +25,7 @@ class BatchLabelItem {
     this.errorMessage,
     this.front = defaultFront,
     this.copies = defaultCopies,
+    this.priceContext,
   });
 
   bool get isReady => status == BatchItemStatus.ready && product != null;
@@ -38,6 +42,7 @@ class BatchLabelItem {
     'error': status == BatchItemStatus.error ? errorMessage : null,
     'front': front,
     'copies': copies,
+    'context': priceContext,
   };
 
   factory BatchLabelItem.fromJson(Map<String, dynamic> json) {
@@ -58,6 +63,7 @@ class BatchLabelItem {
       errorMessage: error,
       front: (json['front'] as num?)?.toInt() ?? defaultFront,
       copies: (json['copies'] as num?)?.toInt() ?? defaultCopies,
+      priceContext: json['context']?.toString(),
     );
   }
 }

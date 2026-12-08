@@ -251,9 +251,12 @@ class PrinterService {
     buffer.writeln('REFERENCE 0,0');
     buffer.writeln('OFFSET 0 mm');
     buffer.writeln('SET TEAR ON');
-    buffer.writeln(
-      'TEXT 0,15,"3",0,1,3,"\$ ${product.priceWithTax.toStringAsFixed(2)}"',
-    );
+    buffer.writeln('TEXT 0,15,"3",0,1,3,"${product.priceLabel}"');
+    // Unidad (CAJA24...) bajo el precio en Mayoreo / Medio Mayoreo
+    final unit = product.unitLabel;
+    if (unit != null) {
+      buffer.writeln('TEXT 0,100,"3",0,1,1,"$unit"');
+    }
     _addTwoLines(buffer, product.labelTitle, 140, 15, "3", 26);
 
     buffer.writeln('BARCODE 220,88,"128",45,4,0,2,3,"${product.codeBar}"');

@@ -159,6 +159,134 @@ void main() {
     expect(item.copies, 3);
   });
 
+  group('precios por sucursal y tipo de venta', () {
+    // Precio distinto segun el tipo de venta vigente al consultar.
+    var context = 'S24|mayoreo';
+    final calls = <String>[];
+    ProductLookup lookupByContext() => (code) async {
+      calls.add('$code@$context');
+      final price = context.endsWith('medio_mayoreo') ? 20.0 : 10.0;
+      return ApiResponse.success(catalog[code]!.copyWith(priceWithTax: price));
+    };
+    BatchLabelController controller() => BatchLabelController(
+      lookup: lookupByContext(),
+      priceContext: () async => context,
+    );
+
+    setUp(() {
+      context = 'S24|mayoreo';
+      calls.clear();
+    });
+
+    test('mismo contexto: no se vuelve a consultar', () async {
+      final batch = controller();
+      batch.addScan('111');
+      await _settle();
+
+      calls.clear();
+      final restored = controller();
+      await restored.load();
+      await _settle();
+
+      expect(calls, isEmpty);
+      expect(restored.items.single.product!.priceWithTax, 10.0);
+    });
+
+    test('otro tipo de venta: se vuelve a consultar con el nuevo', () async {
+      final batch = controller();
+      batch.addScan('111');
+      batch.addScan('222');
+      await _settle();
+      batch.setFront(batch.items.first, 4);
+      batch.setCopies(batch.items.first, 3);
+      await _settle();
+
+      context = 'S24|medio_mayoreo';
+      calls.clear();
+      final restored = controller();
+      await restored.load();
+      await _settle();
+
+      expect(
+        calls,
+        unorderedEquals(['111@S24|medio_mayoreo', '222@S24|medio_mayoreo']),
+      );
+      expect(restored.items.every((i) => i.isReady), isTrue);
+      expect(
+        restored.items.every((i) => i.product!.priceWithTax == 20.0),
+        isTrue,
+      );
+      expect(restored.items.first.front, 4);
+      expect(restored.items.first.copies, 3);
+      expect(restored.items.first.priceContext, 'S24|medio_mayoreo');
+    });
+
+    test(
+      'lista guardada sin contexto (version anterior) se actualiza',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          AppConstants.prefsBatchLabels: jsonEncode([
+            {
+              'code': '111',
+              'product': catalog['111']!.toJson(),
+              'front': 1,
+              'copies': 1,
+            },
+          ]),
+        });
+        final batch = controller();
+        await batch.load();
+        await _settle();
+
+        expect(calls, ['111@S24|mayoreo']);
+        expect(batch.items.single.priceContext, 'S24|mayoreo');
+      },
+    );
+
+    test('conserva la unidad elegida al actualizar', () async {
+      UnitOfMeasure uom(String code, double price, {bool scanned = false}) =>
+          UnitOfMeasure(
+            baseCode: code,
+            baseQty: 1,
+            isDefault: scanned,
+            price: price,
+            priceWithTax: price,
+          );
+      Product withUnits(double factor) => catalog['111']!
+          .copyWith(
+            availableUOMs: [
+              uom('PZ', 10 * factor, scanned: true),
+              uom('CAJA24', 240 * factor),
+            ],
+          )
+          .forWholesale();
+
+      final batch = BatchLabelController(
+        lookup: (_) async => ApiResponse.success(
+          withUnits(context.endsWith('medio_mayoreo') ? 2 : 1),
+        ),
+        priceContext: () async => context,
+      );
+      batch.addScan('111');
+      await _settle();
+      final item = batch.items.single;
+      batch.setUnit(item, item.product!.pricedUnits.first); // PZ
+      await _settle();
+
+      context = 'S24|medio_mayoreo';
+      final restored = BatchLabelController(
+        lookup: (_) async => ApiResponse.success(withUnits(2)),
+        priceContext: () async => context,
+      );
+      await restored.load();
+      await _settle();
+
+      final product = restored.items.single.product!;
+      expect(product.unitLabel, 'PZ');
+      expect(product.priceWithTax, 20.0);
+    });
+  });
+
   test('un renglón eliminado mientras se consulta no reaparece', () async {
     final completer = Completer<ApiResponse<Product>>();
     final batch = BatchLabelController(lookup: (_) => completer.future);

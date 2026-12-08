@@ -11,18 +11,23 @@ import 'product_service.dart';
 enum BatchScanResult { added, incremented, maxReached }
 
 typedef ProductLookup = Future<ApiResponse<Product>> Function(String code);
+typedef PriceContextReader = Future<String> Function();
 
 /// Estado de la impresión en lote, compartido por la pantalla de escaneo y la
 /// de listado. Cada cambio se guarda en el dispositivo para no perder la lista.
 class BatchLabelController extends ChangeNotifier {
   final ProductLookup _lookup;
+  final PriceContextReader _priceContext;
   final List<BatchLabelItem> _items = [];
 
   /// Se llama cuando un código no se encuentra o falla la consulta.
   void Function(BatchLabelItem item)? onLookupFailed;
 
-  BatchLabelController({ProductLookup? lookup})
-    : _lookup = lookup ?? ProductService.getCode;
+  BatchLabelController({
+    ProductLookup? lookup,
+    PriceContextReader? priceContext,
+  }) : _lookup = lookup ?? ProductService.getCode,
+       _priceContext = priceContext ?? ProductService.priceContext;
 
   List<BatchLabelItem> get items => List.unmodifiable(_items);
   List<BatchLabelItem> get readyItems =>
@@ -47,6 +52,17 @@ class BatchLabelController extends ChangeNotifier {
             BatchLabelItem.fromJson,
           ),
         );
+      // Precios de otra sucursal / tipo de venta: se vuelven a consultar
+      // (se conservan frente, impresiones y la unidad elegida).
+      final context = await _priceContext();
+      for (final item in _items) {
+        if (item.status != BatchItemStatus.loading &&
+            item.priceContext != context) {
+          item
+            ..status = BatchItemStatus.loading
+            ..errorMessage = null;
+        }
+      }
       notifyListeners();
 
       for (final item in _items.where(
@@ -99,6 +115,13 @@ class BatchLabelController extends ChangeNotifier {
     _changed();
   }
 
+  /// Unidad a imprimir (Mayoreo / Medio Mayoreo): cambia precio y etiqueta.
+  void setUnit(BatchLabelItem item, UnitOfMeasure unit) {
+    if (!item.isReady) return;
+    item.product = item.product!.withUnit(unit);
+    _changed();
+  }
+
   void applyToAll({required int front, required int copies}) {
     for (final item in _items) {
       item.front = front.clamp(1, AppConstants.batchMaxFront);
@@ -132,11 +155,14 @@ class BatchLabelController extends ChangeNotifier {
 
   Future<void> _resolve(BatchLabelItem item) async {
     try {
+      final context = await _priceContext();
+      final previousUnit = item.product?.selectedUnit;
       final result = await _lookup(item.code);
       if (!_items.contains(item)) return; // se eliminó mientras se consultaba
+      item.priceContext = context;
 
       if (result.type == ApiResponseType.success && result.data != null) {
-        final product = result.data!;
+        final product = _keepUnit(result.data!, previousUnit);
         final duplicate = _items.where(
           (i) =>
               !identical(i, item) &&
@@ -177,6 +203,16 @@ class BatchLabelController extends ChangeNotifier {
       onLookupFailed?.call(item);
     }
     _changed();
+  }
+
+  /// Al volver a consultar se conserva la unidad que se habia elegido, si el
+  /// producto la sigue ofreciendo.
+  static Product _keepUnit(Product product, UnitOfMeasure? previous) {
+    if (previous == null || product.selectedUnit == null) return product;
+    final same = product.pricedUnits
+        .where((u) => u.baseCode == previous.baseCode)
+        .firstOrNull;
+    return same == null ? product : product.withUnit(same);
   }
 
   bool _disposed = false;

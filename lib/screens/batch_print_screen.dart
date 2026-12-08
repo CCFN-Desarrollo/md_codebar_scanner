@@ -7,6 +7,7 @@ import 'package:md_codebar_scanner/utils/constants.dart';
 import 'package:md_codebar_scanner/utils/messages.dart';
 import 'package:md_codebar_scanner/utils/print_progress_dialog.dart';
 import 'package:md_codebar_scanner/widgets/quantity_stepper.dart';
+import 'package:md_codebar_scanner/widgets/unit_selector.dart';
 
 /// Listado del lote: frente e impresiones editables (1 por defecto) y un solo
 /// CTA para imprimir todo. Regresa `true` si se imprimieron todos los productos
@@ -229,6 +230,29 @@ class _BatchPrintScreenState extends State<BatchPrintScreen> {
             ],
           ),
           if (item.isReady) ...[
+            if (product!.canChooseUnit)
+              Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Text(
+                      'UNIDAD',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    SizedBox(width: 12),
+                    UnitSelector(
+                      product: product,
+                      compact: true,
+                      enabled: !_isPrinting,
+                      onChanged: (unit) => _batch.setUnit(item, unit),
+                    ),
+                  ],
+                ),
+              ),
             SizedBox(height: 8),
             Row(
               children: [
@@ -246,7 +270,7 @@ class _BatchPrintScreenState extends State<BatchPrintScreen> {
                   max: AppConstants.batchMaxCopies,
                   onChanged: (v) => _batch.setCopies(item, v),
                 ),
-                if (product!.promotion != null) ...[
+                if (product.promotion != null) ...[
                   Spacer(),
                   Tooltip(
                     message: 'Con promoción: se imprime precio de lista',

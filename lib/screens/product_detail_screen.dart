@@ -8,6 +8,7 @@ import 'package:md_codebar_scanner/utils/messages.dart';
 import 'package:md_codebar_scanner/utils/print_progress_dialog.dart';
 import 'package:md_codebar_scanner/widgets/custom_slider.dart';
 import 'package:md_codebar_scanner/widgets/info_messages.dart';
+import 'package:md_codebar_scanner/widgets/unit_selector.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final Product product;
@@ -21,17 +22,22 @@ class ProductDetailScreen extends StatefulWidget {
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   double frontNumber = 1; // Mover la variable al estado
   double copies = 1;
+
+  /// Producto con la unidad elegida (Mayoreo / Medio Mayoreo).
+  late Product _product;
+
   @override
   void initState() {
     super.initState();
+    _product = widget.product;
     frontNumber = 1.0; // Valor inicial
     copies = 1.0;
   }
 
   @override
   Widget build(BuildContext context) {
-    var promotionType = widget.product.promotion?.promotionType ?? 'NA';
-    Product product = widget.product;
+    Product product = _product;
+    var promotionType = product.promotion?.promotionType ?? 'NA';
 
     return Scaffold(
       appBar: AppBar(
@@ -182,6 +188,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           ],
                         ),
                       ),
+
+                      if (product.canChooseUnit) ...[
+                        SizedBox(height: 18),
+                        UnitSelector(
+                          product: product,
+                          onChanged: (unit) => setState(
+                            () => _product = _product.withUnit(unit),
+                          ),
+                        ),
+                      ],
 
                       SizedBox(height: 24),
 
@@ -383,7 +399,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Widget _buildPriceCalculation() {
-    Product product = widget.product;
+    Product product = _product;
     final double basePrice = product.price;
 
     //product.discount;
@@ -407,7 +423,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
         Divider(thickness: 1, color: AppColors.border),
         _buildCalculationRow(
-          'Precio a Imprimir:',
+          product.unitLabel == null
+              ? 'Precio a Imprimir:'
+              : 'Precio a Imprimir (${product.unitLabel}):',
           '\$${finalPrice.toStringAsFixed(2)}',
           isFinal: true,
         ),
@@ -416,7 +434,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Widget _buildPriceWithDiscountCalculation() {
-    Product product = widget.product;
+    Product product = _product;
     final double basePrice = product.price;
 
     //product.discount;
@@ -506,7 +524,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   void _showPrintLabel(BuildContext context) async {
-    Product product = widget.product;
+    Product product = _product;
     if (!context.mounted) return;
     final hasPrinterConfigured = await PrinterService.hasPrinterConfigured();
 
@@ -594,7 +612,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   List<Widget> _buildDiscountLabel() {
-    Product product = widget.product;
+    Product product = _product;
     final double priceWithTax = product.priceWithTax;
     var promotionType = product.promotion?.promotionType ?? 'NA';
 
